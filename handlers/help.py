@@ -20,6 +20,7 @@ _Your fleet command centre_
 `/restart <bot>` — hot-restart a service
 `/deploy <bot>` — full redeploy from latest commit
 `/incidents` — show persisted incident state
+`/usage` — tbj-llm token + cost usage  _(owner only; add `7` / `14` / `90` for the range)_
 
 *Bots you can target:*
 {bot_list}

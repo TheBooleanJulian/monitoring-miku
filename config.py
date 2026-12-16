@@ -69,6 +69,13 @@ GITHUB_OWNER: str = os.getenv("GITHUB_OWNER", "TheBooleanJulian")
 ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "")
 CLAUDE_MODEL: str = "claude-sonnet-4-20250514"
 
+# ── tbj-llm gateway (optional: /usage) ───────────────────────────────────────
+# Read-only usage summary. LLM_GATEWAY_KEY is a tbj-llm service key; the
+# service it belongs to must be listed in the gateway's USAGE_READERS var.
+# Optional so the bot still starts without it; /usage explains what's missing.
+LLM_GATEWAY_URL: str = os.getenv("LLM_GATEWAY_URL", "https://llm.thebooleanjulian.dev")
+LLM_GATEWAY_KEY: str = os.getenv("LLM_GATEWAY_KEY", "")
+
 # ── Monitoring ───────────────────────────────────────────────────────────────
 HEALTH_CHECK_INTERVAL_SECONDS: int = _int_env("HEALTH_CHECK_INTERVAL", "300")  # 5 min
 ALERT_REPEAT_MINUTES: int = _int_env("ALERT_REPEAT_MINUTES", "30")  # re-alert if still down after 30 min
