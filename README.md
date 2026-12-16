@@ -32,6 +32,7 @@ MonitoringMiku is the ops layer for the TheBooleanJulian bot fleet. It **auto-di
 - `/commits <bot>` — latest GitHub commits for any monitored repo
 - `/restart <bot>` / `/deploy <bot>` — hot-restart or full redeploy via Zeabur API
 - `/incidents` — SQLite-persisted incident state that survives restarts
+- `/usage [days]` — token and cost summary from the tbj-llm gateway (owner only): month-to-date spend, budgets and alerts, requests/tokens, top services and models
 - Proactive alerts — DMs on downtime, re-alerts every 30 min if still down, notifies on recovery
 - `/health` + `/status` HTTP endpoints for Zeabur uptime monitoring (aiohttp)
 - Owner-only auth guard, per-command rate limiting, and per-handler error boundaries
@@ -73,6 +74,8 @@ python main.py
 | `ANTHROPIC_API_KEY` | ✅ | console.anthropic.com |
 | `ADMIN_TOKEN` | ✅ | Guards the `/admin` discovery-config page. Generate with `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
 | `REGISTRY_REFRESH_INTERVAL` |  | Seconds between auto-discovery re-scans. Default `1800` (30 min). Run `/refresh_registry` in chat to re-scan immediately after deploying a new bot. |
+| `LLM_GATEWAY_URL` |  | tbj-llm gateway URL for `/usage`. Default `https://llm.thebooleanjulian.dev` |
+| `LLM_GATEWAY_KEY` |  | tbj-llm service key for `/usage` (mint with tbj-llm's `scripts/new-service-key.mjs monitoring-miku`; add the hash to the gateway's `SERVICE_KEYS` and `monitoring-miku` to `USAGE_READERS`). Optional — without it `/usage` explains what's missing |
 
 Which Zeabur projects to scan and which discovered services to exclude is configured at **`https://<your-deployment>/admin`** — sign in with `ADMIN_TOKEN` (sets a session cookie; the token itself never appears in a URL, so it can't leak into logs or browser history), check the projects you want scanned, untick any non-bot services (databases, monitoring-miku itself, repo-tracker, etc), and hit save. It re-runs discovery immediately.
 
@@ -103,11 +106,13 @@ monitoring-miku/
 │   ├── debug.py             # /debug <bot>
 │   ├── ops.py               # /restart, /deploy
 │   ├── commits.py           # /commits <bot>
-│   └── incidents.py         # /incidents
+│   ├── incidents.py         # /incidents
+│   └── usage.py             # /usage [days] — tbj-llm token + cost summary
 ├── services/
 │   ├── zeabur.py            # Zeabur GraphQL API client
 │   ├── github.py            # GitHub REST API client
-│   └── claude_debug.py      # Anthropic AI log analysis
+│   ├── claude_debug.py      # Anthropic AI log analysis
+│   └── llm_usage.py         # tbj-llm usage summary API client
 ├── monitor/
 │   └── health_monitor.py    # APScheduler cron + SQLite incident state
 ├── requirements.txt
@@ -136,6 +141,7 @@ Deployed on Zeabur via GitHub CI/CD. Push to `main` triggers deploy. `zeabur.jso
 
 ## Changelog
 
+- **Dec 2026** — Owner-only `/usage [days]` command: token and cost summary from the tbj-llm gateway (`services/llm_usage.py`)
 - **Jul 2026** — Initial release: full fleet ops bot with health monitoring, Claude AI debugging, Zeabur restart/deploy, GitHub commit tailing, SQLite incident persistence, aiohttp health server, and production middleware (auth, rate limiting, error boundaries)
 
 <!-- tbj:license:start · managed by tbj-brand — edits inside are overwritten -->

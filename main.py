@@ -40,6 +40,7 @@ from handlers.debug import debug_command
 from handlers.ops import restart_command, deploy_command, refresh_registry_command
 from handlers.commits import commits_command
 from handlers.incidents import incidents_command
+from handlers.usage import usage_command
 from monitor.health_monitor import start_health_monitor
 from services.zeabur import validate_token as validate_zeabur_token
 from services.tls_diag import diagnose_tls
@@ -73,6 +74,7 @@ _OWNER_COMMANDS = [
     ("restart",          restart_command,           "restart"),  # Zeabur restart — rate limited 2/30s
     ("deploy",           deploy_command,            "deploy"),   # Zeabur redeploy — rate limited 1/60s
     ("refresh_registry", refresh_registry_command,  "refresh_registry"),  # re-run bot auto-discovery now
+    ("usage",            usage_command,             "usage"),   # tbj-llm token + cost summary
 ]
 
 
@@ -86,6 +88,7 @@ async def _set_commands(app: Application) -> None:
         BotCommand("deploy",    "Full redeploy — /deploy <bot>"),
         BotCommand("incidents", "Show tracked incident state"),
         BotCommand("refresh_registry", "Re-run bot auto-discovery now"),
+        BotCommand("usage",     "LLM token + cost usage — /usage [days]"),
         BotCommand("help",      "Show all commands"),
     ])
     log.info("[main] Bot command menu registered")
