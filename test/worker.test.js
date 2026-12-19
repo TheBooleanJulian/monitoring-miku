@@ -95,6 +95,34 @@ test('/status sweeps fleet healthz', async () => {
   assert.match(text, /❌ \*miku-ocr\*  `FAIL`/);
 });
 
+test('self is checked in-process and the canary goes through the CANARY binding', async () => {
+  const { env, calls } = setup();
+  env.BOT_NAME = 'monitoring-miku';
+  env.CF_VERSION_METADATA = { timestamp: '2026-12-19T02:00:00Z' };
+  env.FLEET_JSON = JSON.stringify({
+    canary: { name: 'bot-core-canary', repo: 'TheBooleanJulian/bot-core-canary', health_url: 'https://canary/healthz' },
+    fleet: [{ name: 'monitoring-miku', repo: 'TheBooleanJulian/monitoring-miku', health_url: 'https://self/healthz' }]
+  });
+  const viaBinding = [];
+  env.CANARY = { fetch: async (url) => { viaBinding.push(String(url)); return Response.json({ status: 'pass' }); } };
+  const publicFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const u = String(url);
+    if (u.includes('workers-fleet.json')) throw new Error('offline'); // use FLEET_JSON
+    if (u === 'https://canary/healthz' || u === 'https://self/healthz') throw new Error(`fetched ${u} publicly`);
+    return publicFetch(url, init);
+  };
+  await post(env, msg('/refresh_registry'));
+  await post(env, msg('/status'));
+  const text = sent(calls).at(-1).text;
+  assert.match(text, /✅ \*bot-core-canary\*  `PASS`/);
+  assert.match(text, /✅ \*monitoring-miku\*  `PASS`  ·  deployed 19 Dec 02:00/);
+  assert.deepEqual(viaBinding, ['https://canary/healthz']);
+  // The fleet is cached at module level: put the default fleet back for the other tests.
+  globalThis.fetch = publicFetch;
+  await post(env, msg('/refresh_registry'));
+});
+
 test('/commits resolves bots and formats GitHub commits', async () => {
   const { env, calls } = setup();
   await post(env, msg('/commits miku-ocr'));
