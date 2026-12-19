@@ -26,6 +26,8 @@
     "FLEET_JSON": "{\"canary\":{\"name\":\"bot-core-canary\",\"repo\":\"TheBooleanJulian/bot-core-canary\",\"health_url\":\"https://bot-core-canary.juliancheung.workers.dev/healthz\"},\"fleet\":[{\"name\":\"miku-monday\",\"repo\":\"TheBooleanJulian/miku-monday\",\"health_url\":\"https://miku-monday.thebooleanjulian.dev/healthz\"},{\"name\":\"miku-singlish\",\"repo\":\"TheBooleanJulian/miku-singlish-word-of-the-day\",\"health_url\":\"https://miku-singlish.thebooleanjulian.dev/healthz\"},{\"name\":\"food-analyst\",\"repo\":\"TheBooleanJulian/food-analyst-bot\",\"health_url\":\"https://food-analyst.thebooleanjulian.dev/healthz\"},{\"name\":\"card-connect\",\"repo\":\"TheBooleanJulian/card-connect\",\"health_url\":\"https://card-connect.thebooleanjulian.dev/healthz\"},{\"name\":\"miku-ocr\",\"repo\":\"TheBooleanJulian/miku-ocr\",\"health_url\":\"https://miku-ocr.thebooleanjulian.dev/healthz\"},{\"name\":\"supercalifragilisticex\",\"repo\":\"TheBooleanJulian/supercalifragilisticex\",\"health_url\":\"https://supercalifragilisticex.thebooleanjulian.dev/healthz\"},{\"name\":\"mikew-gcal-v3\",\"repo\":\"TheBooleanJulian/mikew-gcal-v3\",\"health_url\":\"https://mikew-gcal-v3.thebooleanjulian.dev/healthz\"}]}"
   },
   "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "b6c7e96fccbc4ed0aebbc91fe9380655" }],
+  // The canary is workers.dev-only; a same-account Worker can't fetch it there reliably (cron saw HTTP 404).
+  "services": [{ "binding": "CANARY", "service": "bot-core-canary" }],
   "triggers": { "crons": ["*/5 * * * *"] }, // health sweep (was HEALTH_CHECK_INTERVAL=300s)
   "routes": [{ "pattern": "monitoring-miku.thebooleanjulian.dev", "custom_domain": true }],
   "version_metadata": { "binding": "CF_VERSION_METADATA" },

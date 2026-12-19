@@ -12,7 +12,7 @@ test('fleetFromJson maps canary + fleet entries', () => {
     fleet: [{ name: 'miku-monday', repo: 'TheBooleanJulian/miku-monday', health_url: 'https://m/healthz' }]
   });
   assert.deepEqual(bots, [
-    { key: 'bot-core-canary', name: 'bot-core-canary', repo: 'bot-core-canary', health_url: 'https://c/healthz' },
+    { key: 'bot-core-canary', name: 'bot-core-canary', repo: 'bot-core-canary', health_url: 'https://c/healthz', canary: true },
     { key: 'miku-monday', name: 'miku-monday', repo: 'miku-monday', health_url: 'https://m/healthz' }
   ]);
   assert.deepEqual(parseFleet('not json'), []);
