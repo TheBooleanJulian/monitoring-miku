@@ -1,0 +1,8 @@
+# Local `npx wrangler dev` only. In production these are Worker secrets: npx wrangler secret put <NAME>
+BOT_TOKEN=your_telegram_bot_token_from_botfather
+WEBHOOK_SECRET=any_long_random_string
+TELEGRAM_OWNER_USER_ID=your_telegram_user_id
+TELEGRAM_OWNER_CHAT_ID=your_telegram_user_id
+TELEGRAM_ALLOWED_CHAT_IDS=
+GITHUB_TOKEN=github_token_for_commits
+LLM_GATEWAY_KEY=tbj_llm_service_key_for_monitoring_miku

@@ -1,0 +1,19 @@
+{
+  "name": "monitoring-miku",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MonitoringMiku: watches the Cloudflare Workers bot fleet, tracks incidents, reports LLM usage. Cloudflare Worker.",
+  "type": "module",
+  "main": "worker.js",
+  "scripts": {
+    "test": "node --test",
+    "deploy": "npx wrangler deploy"
+  },
+  "dependencies": {
+    "thebooleanjulian-bot-core": "github:TheBooleanJulian/thebooleanjulian-bot-core#main"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.3.0"
+  },
+  "license": "SEE LICENSE IN LICENSE"
+}
