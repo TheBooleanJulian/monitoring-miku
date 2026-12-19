@@ -66,10 +66,20 @@ const store = {
 };
 
 // ── health checks ─────────────────────────────────────────────────────────────
-async function checkBot(bot) {
+// Two entries are not fetched over the public internet:
+// - this Worker itself: a Worker fetching its own hostname loops back and Cloudflare answers 522, so it
+//   reports in-process (database check + deploy time), the same data its /healthz would serve;
+// - the canary: it lives only on workers.dev, which same-account Worker subrequests do not reach
+//   reliably (HTTP 404 from the cron sweep), so it goes through the CANARY service binding when bound.
+async function checkBot(env, bot) {
+  if (bot.key === env.BOT_NAME) {
+    const db = await dbCheck(env, null);
+    return { up: db === 'ok', status: db === 'ok' ? 'PASS' : 'FAIL', deployed_at: env.CF_VERSION_METADATA?.timestamp };
+  }
+  const fetcher = bot.canary && env.CANARY ? env.CANARY : globalThis;
   let res;
   try {
-    res = await fetch(bot.health_url, { signal: AbortSignal.timeout(8000), headers: { 'User-Agent': 'monitoring-miku' } });
+    res = await fetcher.fetch(bot.health_url, { signal: AbortSignal.timeout(8000), headers: { 'User-Agent': 'monitoring-miku' } });
   } catch {
     return { up: false, status: 'UNREACHABLE' };
   }
@@ -122,7 +132,7 @@ async function cmdStatus(env, chatId) {
   const lines = ['*MonitoringMiku · Fleet Status*', ''];
   let allOk = true;
   for (const bot of bots) {
-    const r = await checkBot(bot);
+    const r = await checkBot(env, bot);
     if (!r.up) allOk = false;
     const deployed = r.deployed_at ? `  ·  deployed ${fmtWhen(r.deployed_at)}` : '';
     lines.push(`${r.up ? '✅' : '❌'} *${bot.name}*  \`${r.status}\`${deployed}`);
@@ -257,7 +267,7 @@ async function healthSweep(env) {
   const ownerChat = env.TELEGRAM_OWNER_CHAT_ID;
   for (const bot of bots) {
     const state = await store.state(env, bot.key);
-    const r = await checkBot(bot);
+    const r = await checkBot(env, bot);
     const nowIso = new Date().toISOString();
     const { alert, state: next } = decideTransition(state, r.up, r.status, nowIso, repeatMinutes);
     await store.save(env, bot.key, next);

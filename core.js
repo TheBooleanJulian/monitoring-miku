@@ -4,7 +4,8 @@
 
 const normalize = (s) => String(s || '').toLowerCase().replace(/[-_\s]/g, '');
 
-/** workers-fleet.json ({canary, fleet:[{name, repo, health_url}]}) → monitor entries {key, name, repo, health_url}. */
+/** workers-fleet.json ({canary, fleet:[{name, repo, health_url}]}) → monitor entries {key, name, repo, health_url}.
+ *  The canary entry also gets canary: true (worker.js reaches it through the CANARY service binding). */
 export function fleetFromJson(data) {
   const toEntry = (e) => ({
     key: e.name,
@@ -13,7 +14,7 @@ export function fleetFromJson(data) {
     health_url: e.health_url || ''
   });
   const out = [];
-  if (data?.canary) out.push(toEntry(data.canary));
+  if (data?.canary) out.push({ ...toEntry(data.canary), canary: true });
   for (const e of data?.fleet || []) out.push(toEntry(e));
   return out.filter((b) => b.key && b.health_url);
 }
