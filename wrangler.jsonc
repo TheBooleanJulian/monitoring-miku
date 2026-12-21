@@ -1,0 +1,35 @@
+{
+  // MonitoringMiku on Cloudflare Workers (webhook + Cron Trigger + Supabase via Hyperdrive). Replaces the
+  // Python polling bot on Zeabur. Watches the bot-core Workers fleet's /healthz endpoints (fleet list from
+  // thebooleanjulian-bot-core deploy/workers-fleet.json, FLEET_JSON below is the offline fallback) and tracks
+  // incident state in schema monitoring_miku.
+  // Secrets: BOT_TOKEN, WEBHOOK_SECRET, TELEGRAM_OWNER_USER_ID, TELEGRAM_OWNER_CHAT_ID, GITHUB_TOKEN,
+  // LLM_GATEWAY_KEY (for /usage; the monitoring-miku service must be in the gateway's USAGE_READERS), and
+  // optionally TELEGRAM_ALLOWED_CHAT_IDS (extra chats allowed to use community commands).
+  // Going live (README "Deployment"): apply + provision monitoring_miku in thebooleanjulian-db, put the
+  // Hyperdrive id in and uncomment `hyperdrive` + `routes`, push the secrets, deploy, then setWebhook.
+  "name": "monitoring-miku",
+  "account_id": "c580c4403524273d1bece674117472dd",
+  "main": "worker.js",
+  // Workers Builds / the bot-core fan-out track bot-core @main; the fan-out sets BOT_CORE_SHA and installs that commit itself.
+  "build": {
+    "command": "node -e \"process.env.BOT_CORE_SHA || require('child_process').execSync('npm install --no-save --no-audit --no-fund github:TheBooleanJulian/thebooleanjulian-bot-core#main', { stdio: 'inherit' })\""
+  },
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "vars": {
+    "BOT_NAME": "monitoring-miku",
+    "BOT_USERNAME": "monitoringmikubot",
+    "GITHUB_OWNER": "TheBooleanJulian",
+    "LLM_GATEWAY_URL": "https://llm.thebooleanjulian.dev",
+    "FLEET_JSON": "{\"canary\":{\"name\":\"bot-core-canary\",\"repo\":\"TheBooleanJulian/bot-core-canary\",\"health_url\":\"https://bot-core-canary.juliancheung.workers.dev/healthz\"},\"fleet\":[{\"name\":\"miku-monday\",\"repo\":\"TheBooleanJulian/miku-monday\",\"health_url\":\"https://miku-monday.thebooleanjulian.dev/healthz\"},{\"name\":\"miku-singlish\",\"repo\":\"TheBooleanJulian/miku-singlish-word-of-the-day\",\"health_url\":\"https://miku-singlish.thebooleanjulian.dev/healthz\"},{\"name\":\"food-analyst\",\"repo\":\"TheBooleanJulian/food-analyst-bot\",\"health_url\":\"https://food-analyst.thebooleanjulian.dev/healthz\"},{\"name\":\"card-connect\",\"repo\":\"TheBooleanJulian/card-connect\",\"health_url\":\"https://card-connect.thebooleanjulian.dev/healthz\"},{\"name\":\"miku-ocr\",\"repo\":\"TheBooleanJulian/miku-ocr\",\"health_url\":\"https://miku-ocr.thebooleanjulian.dev/healthz\"},{\"name\":\"supercalifragilisticex\",\"repo\":\"TheBooleanJulian/supercalifragilisticex\",\"health_url\":\"https://supercalifragilisticex.thebooleanjulian.dev/healthz\"},{\"name\":\"mikew-gcal-v3\",\"repo\":\"TheBooleanJulian/mikew-gcal-v3\",\"health_url\":\"https://mikew-gcal-v3.thebooleanjulian.dev/healthz\"}]}"
+  },
+  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "b6c7e96fccbc4ed0aebbc91fe9380655" }],
+  // The canary is workers.dev-only; a same-account Worker can't fetch it there reliably (cron saw HTTP 404).
+  "services": [{ "binding": "CANARY", "service": "bot-core-canary" }],
+  "triggers": { "crons": ["*/5 * * * *"] }, // health sweep (was HEALTH_CHECK_INTERVAL=300s)
+  "routes": [{ "pattern": "monitoring-miku.thebooleanjulian.dev", "custom_domain": true }],
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
+  "observability": { "enabled": true }
+}

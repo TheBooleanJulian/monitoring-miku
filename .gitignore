@@ -49,3 +49,7 @@ htmlcov/
 Thumbs.db
 # Google Drive / Windows folder metadata, never commit
 desktop.ini
+
+node_modules/
+.wrangler/
+.dev.vars

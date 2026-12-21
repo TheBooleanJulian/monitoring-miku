@@ -26,6 +26,7 @@ _LIMITS: dict[str, tuple[int, int]] = {
     "debug":   (1, 15),   # 1 per 15s — Claude calls are expensive
     "restart": (2, 30),   # 2 per 30s — prevent restart loops
     "deploy":  (1, 60),   # 1 per 60s — prevent deploy thrashing
+    "usage":   (3, 10),   # 3 per 10s — each call lists R2 usage records
     "_default": (3, 10),  # everything else: 3 per 10s
 }
 
