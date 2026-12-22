@@ -52,6 +52,31 @@ export function fmtWhen(iso) {
   return `${String(d.getUTCDate()).padStart(2, '0')} ${MONTHS[d.getUTCMonth()]} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
 }
 
+// ── failure reasons ───────────────────────────────────────────────────────────
+/** Why a bot failed, from its bot-core /healthz `checks` ({postgres: 'ok' | 'FAIL: <reason>'}), as one short line.
+ *  Safe inside Markdown backticks; connection strings and Hyperdrive's random hostnames are removed. */
+export function failureReason(checks) {
+  return Object.entries(checks || {})
+    .filter(([, v]) => v !== 'ok')
+    .map(([name, v]) => `${name}: ${String(v).replace(/^FAIL:\s*/, '')}`)
+    .join('; ')
+    .replace(/\w+:\/\/\S+/g, '<url>')
+    .replace(/\s*\b[0-9a-f]{32}\.\S+/g, '')
+    .replace(/[`\s]+/g, ' ')
+    .trim()
+    .slice(0, 200);
+}
+
+/** 'FAIL' + reason, as stored in incidents.last_status and shown in alerts. */
+export const statusText = (r) => (r.reason ? `${r.status} · ${r.reason}` : r.status);
+
+/** One line on how full the shared database is ({used, max}), flagged from 90%. '' when unknown. */
+export function dbLoadText(load) {
+  if (!load?.max) return '';
+  const full = load.used / load.max >= 0.9;
+  return `${full ? '⚠️ ' : ''}Shared DB connections: ${load.used}/${load.max}${full ? ' (nearly full)' : ''}`;
+}
+
 // ── incident state transitions (health_monitor._check_bot) ────────────────────
 // State: {down_since: ISO|null, last_alerted: ISO|null, last_status: string|null}
 /**
