@@ -13,7 +13,7 @@ import { log, api, verifyWebhook, parseCommand, healthz, statusPage, serveBrand 
 import { withDb, dbCheck } from 'thebooleanjulian-bot-core/db';
 import {
   parseFleet, resolveBot, botListText, fmtDuration, fmtWhen,
-  decideTransition, parseDays, parseN, formatSummary
+  decideTransition, failureReason, statusText, dbLoadText, parseDays, parseN, formatSummary
 } from './core.js';
 
 const FLEET_URL = 'https://raw.githubusercontent.com/TheBooleanJulian/thebooleanjulian-bot-core/main/deploy/workers-fleet.json';
@@ -65,6 +65,18 @@ const store = {
   }
 };
 
+// Every bot shares one Postgres, so a full connection pool there fails them all at random. Best effort: null on error.
+async function dbLoad(env) {
+  try {
+    const [row] = await withDb(env, null, (sql) => sql`
+      select sum(numbackends)::int as used, current_setting('max_connections')::int as max from pg_stat_database`);
+    return row;
+  } catch (err) {
+    log.warn('db load check failed', { error: err.message });
+    return null;
+  }
+}
+
 // ── health checks ─────────────────────────────────────────────────────────────
 // Two entries are not fetched over the public internet:
 // - this Worker itself: a Worker fetching its own hostname loops back and Cloudflare answers 522, so it
@@ -74,18 +86,19 @@ const store = {
 async function checkBot(env, bot) {
   if (bot.key === env.BOT_NAME) {
     const db = await dbCheck(env, null);
-    return { up: db === 'ok', status: db === 'ok' ? 'PASS' : 'FAIL', deployed_at: env.CF_VERSION_METADATA?.timestamp };
+    return { up: db === 'ok', status: db === 'ok' ? 'PASS' : 'FAIL', reason: failureReason({ postgres: db }), deployed_at: env.CF_VERSION_METADATA?.timestamp };
   }
   const fetcher = bot.canary && env.CANARY ? env.CANARY : globalThis;
   let res;
   try {
     res = await fetcher.fetch(bot.health_url, { signal: AbortSignal.timeout(8000), headers: { 'User-Agent': 'monitoring-miku' } });
-  } catch {
-    return { up: false, status: 'UNREACHABLE' };
+  } catch (err) {
+    return { up: false, status: 'UNREACHABLE', reason: failureReason({ [err.name]: err.message }) };
   }
   const body = await res.clone().json().catch(() => null);
   if (body && typeof body.status === 'string') {
-    return { up: body.status === 'pass', status: body.status === 'pass' ? 'PASS' : 'FAIL', deployed_at: body.deployed_at };
+    const up = body.status === 'pass';
+    return { up, status: up ? 'PASS' : 'FAIL', reason: up ? '' : failureReason(body.checks), deployed_at: body.deployed_at };
   }
   if (res.status >= 500) return { up: false, status: `HTTP_${res.status}` };
   return { up: res.ok, status: res.ok ? 'PASS' : `HTTP_${res.status}` };
@@ -135,8 +148,10 @@ async function cmdStatus(env, chatId) {
     const r = await checkBot(env, bot);
     if (!r.up) allOk = false;
     const deployed = r.deployed_at ? `  ·  deployed ${fmtWhen(r.deployed_at)}` : '';
-    lines.push(`${r.up ? '✅' : '❌'} *${bot.name}*  \`${r.status}\`${deployed}`);
+    lines.push(`${r.up ? '✅' : '❌'} *${bot.name}*  \`${statusText(r)}\`${deployed}`);
   }
+  const load = allOk ? '' : dbLoadText(await dbLoad(env));
+  if (load) lines.push('', load);
   lines.push('', allOk ? '_All systems operational_' : '_Run /incidents for tracked state_');
   return sendMd(env, chatId, lines.join('\n'));
 }
@@ -266,21 +281,32 @@ async function healthSweep(env) {
   const repeatMinutes = Number(env.ALERT_REPEAT_MINUTES) || 30;
   const ownerChat = env.TELEGRAM_OWNER_CHAT_ID;
   for (const bot of bots) {
-    const state = await store.state(env, bot.key);
-    const r = await checkBot(env, bot);
-    const nowIso = new Date().toISOString();
-    const { alert, state: next } = decideTransition(state, r.up, r.status, nowIso, repeatMinutes);
-    await store.save(env, bot.key, next);
-    if (!alert || !ownerChat) continue;
-    if (alert === 'recovered') {
-      const downFor = fmtDuration((Date.now() - Date.parse(state.down_since)) / 1000);
-      await sendMd(env, ownerChat, `✅ *${bot.name}* is back online\n_Was down for ${downFor}_`);
-      log.info('recovered', { bot: bot.key });
-    } else {
-      const downFor = fmtDuration((Date.now() - Date.parse(next.down_since)) / 1000);
-      await sendMd(env, ownerChat, `🚨 *${bot.name}* is DOWN\nStatus: \`${r.status}\`  ·  Down for: ${downFor}\n\n_/status for the fleet picture_`);
-      log.warn('alert sent', { bot: bot.key, status: r.status });
+    try {
+      await sweepBot(env, bot, repeatMinutes, ownerChat);
+    } catch (err) { // e.g. our own database is unreachable: keep checking (and logging) the other bots
+      log.error('sweep failed for bot', { bot: bot.key, error: err.message });
     }
+  }
+}
+
+async function sweepBot(env, bot, repeatMinutes, ownerChat) {
+  const r = await checkBot(env, bot);
+  if (!r.up) log.warn('health check failed', { bot: bot.key, status: r.status, reason: r.reason });
+  const state = await store.state(env, bot.key);
+  const nowIso = new Date().toISOString();
+  const { alert, state: next } = decideTransition(state, r.up, statusText(r), nowIso, repeatMinutes);
+  await store.save(env, bot.key, next);
+  if (!alert || !ownerChat) return;
+  if (alert === 'recovered') {
+    const downFor = fmtDuration((Date.now() - Date.parse(state.down_since)) / 1000);
+    await sendMd(env, ownerChat, `✅ *${bot.name}* is back online\n_Was down for ${downFor}_${state.last_status ? `\nLast error: \`${state.last_status}\`` : ''}`);
+    log.info('recovered', { bot: bot.key });
+  } else {
+    const downFor = fmtDuration((Date.now() - Date.parse(next.down_since)) / 1000);
+    const load = dbLoadText(await dbLoad(env));
+    await sendMd(env, ownerChat, `🚨 *${bot.name}* is DOWN\nStatus: \`${r.status}\`  ·  Down for: ${downFor}` +
+      `${r.reason ? `\nReason: \`${r.reason}\`` : ''}${load ? `\n${load}` : ''}\n\n_/status for the fleet picture_`);
+    log.warn('alert sent', { bot: bot.key, status: r.status, reason: r.reason });
   }
 }
 

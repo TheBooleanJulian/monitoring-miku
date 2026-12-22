@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   fleetFromJson, parseFleet, resolveBot, botListText, fmtDuration, decideTransition,
-  fmtUsd, fmtCompact, parseDays, parseN, formatSummary
+  failureReason, dbLoadText, fmtUsd, fmtCompact, parseDays, parseN, formatSummary
 } from '../core.js';
 
 test('fleetFromJson maps canary + fleet entries', () => {
@@ -101,4 +101,17 @@ test('formatSummary renders month, budgets and ranges', () => {
   assert.match(text, /Tokens: 3\.5K/);
   assert.match(text, /miku-ocr — 10 req · \$0\.25/);
   assert.match(formatSummary({ totals: { requests: 0 } }), /No requests recorded/);
+});
+
+test('failureReason lists only failing checks and hides connection details', () => {
+  assert.equal(failureReason({ postgres: 'FAIL: Network connection lost.', gateway: 'ok' }), 'postgres: Network connection lost.');
+  assert.equal(failureReason({ postgres: 'FAIL: bad postgres://u:p@h/db `x`', words: 'empty' }), 'postgres: bad <url> x ; words: empty');
+  assert.equal(failureReason({ postgres: 'ok' }), '');
+  assert.equal(failureReason(undefined), '');
+});
+
+test('dbLoadText warns when the shared database is nearly full', () => {
+  assert.equal(dbLoadText({ used: 20, max: 60 }), 'Shared DB connections: 20/60');
+  assert.equal(dbLoadText({ used: 59, max: 60 }), '⚠️ Shared DB connections: 59/60 (nearly full)');
+  assert.equal(dbLoadText(null), '');
 });

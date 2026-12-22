@@ -38,7 +38,7 @@ function setup({ down = [], gatewayStatus = 200, gatewayKey = 'key1' } = {}) {
     if (u === 'https://canary/healthz') return Response.json({ status: 'pass', deployed_at: '2026-12-19T01:00:00Z' });
     if (u === 'https://ocr/healthz') {
       return down.includes('miku-ocr')
-        ? Response.json({ status: 'fail', checks: { postgres: 'FAIL' } }, { status: 503 })
+        ? Response.json({ status: 'fail', checks: { postgres: 'FAIL: write CONNECTION_CLOSED 24e78f9819009b1beb570a64a749690b.workers.alt:5432', gateway: 'ok' } }, { status: 503 })
         : Response.json({ status: 'pass', checks: { postgres: 'ok' } });
     }
     if (u.startsWith('https://api.github.com/repos/')) {
@@ -92,7 +92,8 @@ test('/status sweeps fleet healthz', async () => {
   await post(env, msg('/status'));
   const text = sent(calls).at(-1).text;
   assert.match(text, /✅ \*bot-core-canary\*  `PASS`  ·  deployed 19 Dec 01:00/);
-  assert.match(text, /❌ \*miku-ocr\*  `FAIL`/);
+  assert.match(text, /❌ \*miku-ocr\*  `FAIL · postgres: write CONNECTION_CLOSED`/);
+  assert.match(text, /Shared DB connections: \d+\/\d+/);
 });
 
 test('self is checked in-process and the canary goes through the CANARY binding', async () => {
@@ -136,10 +137,10 @@ test('/commits resolves bots and formats GitHub commits', async () => {
 test('cron sweep alerts once, stays quiet on repeat, then recovers', async () => {
   let s = setup({ down: ['miku-ocr'] });
   await worker.scheduled({ cron: '*/5 * * * *' }, s.env);
-  assert.match(sent(s.calls).at(-1).text, /🚨 \*miku-ocr\* is DOWN/);
+  assert.match(sent(s.calls).at(-1).text, /🚨 \*miku-ocr\* is DOWN\nStatus: `FAIL`.*\nReason: `postgres: write CONNECTION_CLOSED`\n.*Shared DB connections: \d+\/\d+/);
   assert.equal(sent(s.calls).at(-1).chat_id, '7');
   let rows = (await pg.query('select bot_key, down_since is not null as down, last_status from monitoring_miku.incidents order by bot_key')).rows;
-  assert.deepEqual(rows.map((r) => [r.bot_key, r.down, r.last_status]), [['bot-core-canary', false, 'PASS'], ['miku-ocr', true, 'FAIL']]);
+  assert.deepEqual(rows.map((r) => [r.bot_key, r.down, r.last_status]), [['bot-core-canary', false, 'PASS'], ['miku-ocr', true, 'FAIL · postgres: write CONNECTION_CLOSED']]);
   const alertsAfterFirst = sent(s.calls).length;
 
   // Still down immediately after: state saved, no second alert.
@@ -149,9 +150,19 @@ test('cron sweep alerts once, stays quiet on repeat, then recovers', async () =>
   // Back up: one recovery alert; /incidents then shows no active incident.
   s = setup();
   await worker.scheduled({ cron: '*/5 * * * *' }, s.env);
-  assert.match(sent(s.calls).at(-1).text, /✅ \*miku-ocr\* is back online/);
+  assert.match(sent(s.calls).at(-1).text, /✅ \*miku-ocr\* is back online\n_Was down for .*_\nLast error: `FAIL · postgres/);
   await post(s.env, msg('/incidents'));
   assert.match(sent(s.calls).at(-1).text, /No active incidents/);
+});
+
+test('one bot whose state cannot be saved does not stop the sweep', async () => {
+  const { env, calls } = setup({ down: ['miku-ocr'] });
+  env.SQL = async (strings, ...values) => {
+    if (values.includes('bot-core-canary')) throw new Error('write CONNECTION_CLOSED');
+    return sql(strings, ...values);
+  };
+  await worker.scheduled({ cron: '*/5 * * * *' }, env);
+  assert.match(sent(calls).at(-1).text, /miku-ocr\* is DOWN/);
 });
 
 test('/incidents shows an open incident with duration', async () => {
@@ -159,7 +170,7 @@ test('/incidents shows an open incident with duration', async () => {
   await worker.scheduled({ cron: '*/5 * * * *' }, env);
   await post(env, msg('/incidents'));
   const text = sent(calls).at(-1).text;
-  assert.match(text, /🚨 \*miku-ocr\*  `FAIL`/);
+  assert.match(text, /🚨 \*miku-ocr\*  `FAIL · postgres: write CONNECTION_CLOSED`/);
   assert.match(text, /Down since:/);
 });
 
