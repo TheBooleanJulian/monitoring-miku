@@ -30,7 +30,7 @@ MonitoringMiku is the ops layer for the TheBooleanJulian bot fleet. It watches e
 - `/commits <bot>` — latest GitHub commits for any monitored repo
 - `/incidents` — Supabase-persisted incident state that survives restarts
 - `/usage [days]` — token and cost summary from the tbj-llm gateway (owner only): month-to-date spend, budgets and alerts, requests/tokens, top services and models
-- Proactive alerts — DMs on downtime (every 5 min sweep), re-alerts every 30 min if still down, notifies on recovery
+- Proactive alerts — DMs on downtime (every 5 min sweep), re-alerts every 30 min if still down, notifies on recovery. Each alert names the failing check and its error, plus how full the shared database is (`59/60` means bots are failing for lack of connections)
 - `/healthz` + branded status page (bot-core)
 - Owner-only auth guard for dev commands; community commands only in allowed chats
 
